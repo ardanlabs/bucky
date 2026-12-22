@@ -18,9 +18,7 @@ var (
 	// GGML_API void ggml_backend_load_all_from_path(const char * dir_path);
 	//
 	// Resolution differs per platform:
-	//   - Linux: libwhisper.so re-exports symbols from libggml-base.so via
-	//     the global dynamic symbol namespace, so dlsym on libwhisper
-	//     finds it.
+	//   - Linux: dlsym searches libwhisper's dependencies in its namespace.
 	//   - Windows: GetProcAddress is strict per-DLL. whisper.dll exports
 	//     the ggml_* symbols it uses internally but NOT this one (apps
 	//     are expected to call it), so we look it up in ggml.dll as a
@@ -43,8 +41,7 @@ func loadSystemFuncs(lib ffi.Lib, path string) error {
 		return loadError("whisper_print_system_info", err)
 	}
 
-	// Try whisper first. On Linux this works because libwhisper.so
-	// re-exports libggml-base.so's symbols. On the upstream darwin
+	// Try whisper and its dependencies first. On the upstream darwin
 	// xcframework and on builds without GGML_BACKEND_DL=ON, the symbol
 	// is absent entirely and this fails benignly.
 	if fn, perr := lib.Prep("ggml_backend_load_all_from_path", &ffi.TypeVoid, &ffi.TypePointer); perr == nil {
