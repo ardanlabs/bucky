@@ -46,11 +46,9 @@ Sometimes there are breaking changes to whisper.cpp that require an update to bu
 
 | bucky  | whisper.cpp |
 | ------ | ----------- |
+| v1.1.8 | v1.9.6      |
 | v1.1.7 | v1.9.6      |
 | v1.1.6 | v1.9.5      |
-| v1.1.5 | v1.9.5      |
-
-The core FFI binding (model loading, `whisper_full`, segments + tokens, VAD, state, language, bench helpers), audio decoding (WAV/MP3/FLAC), CLI (`install`, `system`, `model get|info|list`, `whisper transcribe`), and examples (`hello`, `transcribe`, `translate`, `segments`, `words`, `streaming`, `streaming-realtime`) have all landed. Kronk integration (an OpenAI-compatible `POST /v1/audio/transcriptions` endpoint) lives in the [kronk](https://github.com/ardanlabs/kronk) repo.
 
 ## Owner Information
 
