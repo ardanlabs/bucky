@@ -18,8 +18,9 @@ const (
 // wavStreamedSize is the smallest data chunk size treated as a placeholder.
 // A program writing to a pipe cannot seek back to fill in the real length:
 // SoX leaves 0x7FFFF000 in the header, arecord 0x80000000 and ffmpeg
-// 0xFFFFFFFF.
-const wavStreamedSize = 0x7FFFF000
+// 0xFFFFFFFF. SoX also rounds its value down to a whole frame, 0x7FFFEFFC
+// for 24-bit stereo, so the limit sits a little lower.
+const wavStreamedSize = 0x7FFF0000
 
 // DecodeWAV reads a RIFF/WAVE stream and returns interleaved float32 samples
 // in the [-1, 1] range, plus the file's sample rate and channel count.

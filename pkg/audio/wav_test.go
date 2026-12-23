@@ -76,33 +76,46 @@ func TestDecodeWAVStereo16Resample(t *testing.T) {
 }
 
 // TestDecodeWAVStreamedSize covers WAV data written to a pipe, where the
-// encoder leaves a placeholder in the RIFF and data sizes because it cannot
-// seek back to fix them.
+// encoder leaves a placeholder in the data size because it cannot seek back
+// to fix it. SoX rounds its placeholder down to a whole frame.
 func TestDecodeWAVStreamedSize(t *testing.T) {
-	in := []int16{0, 16384, -16384, 32767, -32768}
+	in := []int16{0, 16384, -16384, 32767, -32768, 1}
 
 	tests := []struct {
 		name     string
-		riffSize uint32
+		channels int
+		bits     uint16
 		dataSize uint32
 	}{
-		{"ffmpeg", 0xFFFFFFFF, 0xFFFFFFFF},
-		{"arecord", 0x80000024, 0x80000000},
-		{"sox", 0x7FFFF024, 0x7FFFF000},
+		{"ffmpeg", 1, 16, 0xFFFFFFFF},
+		{"arecord", 1, 16, 0x80000000},
+		{"sox", 1, 16, 0x7FFFF000},
+		{"sox 16-bit 3 channels", 3, 16, 0x7FFFEFFC},
+		{"sox 16-bit 6 channels", 6, 16, 0x7FFFEFFC},
+		{"sox 24-bit mono", 1, 24, 0x7FFFEFFF},
+		{"sox 24-bit stereo", 2, 24, 0x7FFFEFFC},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			wav := makeWAV(t, 16000, 1, in)
-			binary.LittleEndian.PutUint32(wav[4:], tt.riffSize)
+			wav := makeWAV(t, 16000, tt.channels, in)
+			if tt.bits == 24 {
+				// Same samples, widened with a zero low byte.
+				wav = wav[:44]
+				for _, v := range in {
+					wav = append(wav, 0, byte(v), byte(v>>8))
+				}
+				binary.LittleEndian.PutUint16(wav[32:], uint16(tt.channels)*3)
+				binary.LittleEndian.PutUint16(wav[34:], 24)
+			}
 			binary.LittleEndian.PutUint32(wav[40:], tt.dataSize)
 
 			got, sr, ch, err := DecodeWAV(bytes.NewReader(wav))
 			if err != nil {
 				t.Fatalf("DecodeWAV: %v", err)
 			}
-			if sr != 16000 || ch != 1 {
-				t.Fatalf("sampleRate=%d channels=%d, want 16000/1", sr, ch)
+			if sr != 16000 || ch != tt.channels {
+				t.Fatalf("sampleRate=%d channels=%d, want 16000/%d", sr, ch, tt.channels)
 			}
 			if len(got) != len(in) {
 				t.Fatalf("len=%d, want %d", len(got), len(in))
