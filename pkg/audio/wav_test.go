@@ -75,6 +75,47 @@ func TestDecodeWAVStereo16Resample(t *testing.T) {
 	}
 }
 
+// TestDecodeWAVStreamedSize covers WAV data written to a pipe, where the
+// encoder leaves a placeholder in the RIFF and data sizes because it cannot
+// seek back to fix them.
+func TestDecodeWAVStreamedSize(t *testing.T) {
+	in := []int16{0, 16384, -16384, 32767, -32768}
+
+	tests := []struct {
+		name     string
+		riffSize uint32
+		dataSize uint32
+	}{
+		{"ffmpeg", 0xFFFFFFFF, 0xFFFFFFFF},
+		{"arecord", 0x80000024, 0x80000000},
+		{"sox", 0x7FFFF024, 0x7FFFF000},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			wav := makeWAV(t, 16000, 1, in)
+			binary.LittleEndian.PutUint32(wav[4:], tt.riffSize)
+			binary.LittleEndian.PutUint32(wav[40:], tt.dataSize)
+
+			got, sr, ch, err := DecodeWAV(bytes.NewReader(wav))
+			if err != nil {
+				t.Fatalf("DecodeWAV: %v", err)
+			}
+			if sr != 16000 || ch != 1 {
+				t.Fatalf("sampleRate=%d channels=%d, want 16000/1", sr, ch)
+			}
+			if len(got) != len(in) {
+				t.Fatalf("len=%d, want %d", len(got), len(in))
+			}
+			for i, v := range in {
+				if want := float32(v) / 32768.0; got[i] != want {
+					t.Errorf("got[%d]=%f want %f", i, got[i], want)
+				}
+			}
+		})
+	}
+}
+
 func TestDecodeRoundTripJFK(t *testing.T) {
 	// The bundled JFK sample is 16 kHz mono 16-bit PCM.
 	path := "../../samples/jfk.wav"

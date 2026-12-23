@@ -15,6 +15,12 @@ const (
 	wavFormatExtensible = 0xFFFE
 )
 
+// wavStreamedSize is the smallest data chunk size treated as a placeholder.
+// A program writing to a pipe cannot seek back to fill in the real length:
+// SoX leaves 0x7FFFF000 in the header, arecord 0x80000000 and ffmpeg
+// 0xFFFFFFFF.
+const wavStreamedSize = 0x7FFFF000
+
 // DecodeWAV reads a RIFF/WAVE stream and returns interleaved float32 samples
 // in the [-1, 1] range, plus the file's sample rate and channel count.
 //
@@ -133,8 +139,8 @@ func readWAVData(r io.Reader, size uint32, info *wavInfo) (bool, error) {
 	if !info.fmtFound {
 		return false, errors.New("audio: data chunk before fmt chunk")
 	}
-	data := make([]byte, size)
-	if _, err := io.ReadFull(r, data); err != nil {
+	data, err := readWAVBytes(r, size)
+	if err != nil {
 		return false, err
 	}
 	s, err := decodeWAVData(info.dst, data, info.audioFormat, info.bitsPerSample)
@@ -148,6 +154,21 @@ func readWAVData(r io.Reader, size uint32, info *wavInfo) (bool, error) {
 		_, _ = io.ReadFull(r, pad[:])
 	}
 	return true, nil
+}
+
+// readWAVBytes reads the body of a data chunk. When size is a streaming
+// placeholder the audio runs to the end of the stream, so a short read is
+// expected and the buffer grows with the input instead of being sized from
+// the header.
+func readWAVBytes(r io.Reader, size uint32) ([]byte, error) {
+	if size >= wavStreamedSize {
+		return io.ReadAll(io.LimitReader(r, int64(size)))
+	}
+	data := make([]byte, size)
+	if _, err := io.ReadFull(r, data); err != nil {
+		return nil, err
+	}
+	return data, nil
 }
 
 func skipWAVChunk(r io.Reader, size uint32) error {
