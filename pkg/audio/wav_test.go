@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"io"
 	"math"
 	"os"
+	"slices"
 	"testing"
+	"testing/iotest"
 )
 
 // makeWAV synthesizes a minimal RIFF/WAVE file in memory with the given
@@ -72,6 +75,55 @@ func TestDecodeWAVStereo16Resample(t *testing.T) {
 	}
 	if len(got) != 2 {
 		t.Fatalf("len=%d, want 2", len(got))
+	}
+}
+
+func TestDecodeWAVDataSize(t *testing.T) {
+	in := []int16{0, 16384, -8192, -32768, 8192, -16384}
+	want := []float32{0, 0.5, -0.25, -1, 0.25, -0.5}
+
+	tests := []struct {
+		name     string
+		channels int
+		size     uint32
+		wantErr  error
+	}{
+		{"ffmpeg", 1, 0xFFFFFFFF, nil},
+		{"arecord", 2, 0x80000000, nil},
+		{"sox", 1, 0x7FFFF000, nil},
+		{"sox six-byte frames", 3, 0x7FFFEFFC, nil},
+		{"wrong frame size for sox", 1, 0x7FFFEFFC, io.ErrUnexpectedEOF},
+		{"truncated small file", 1, 14, io.ErrUnexpectedEOF},
+		{"truncated large file", 1, 0x90000000, io.ErrUnexpectedEOF},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			wav := makeWAV(t, 16000, tt.channels, in)
+			riffSize := tt.size
+			if riffSize != math.MaxUint32 {
+				riffSize += 36
+			}
+			binary.LittleEndian.PutUint32(wav[4:], riffSize)
+			binary.LittleEndian.PutUint32(wav[40:], tt.size)
+
+			got, _, _, err := DecodeWAV(bytes.NewReader(wav))
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("DecodeWAV: got %v, want %v", err, tt.wantErr)
+			}
+			if tt.wantErr == nil && !slices.Equal(got, want) {
+				t.Errorf("samples: got %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+func TestDecodeWAVPipeError(t *testing.T) {
+	wav := makeWAV(t, 16000, 1, []int16{123})
+	binary.LittleEndian.PutUint32(wav[40:], math.MaxUint32)
+	r := io.MultiReader(bytes.NewReader(wav), iotest.ErrReader(io.ErrClosedPipe))
+	if _, err := Decode(r); !errors.Is(err, io.ErrClosedPipe) {
+		t.Errorf("Decode: got %v, want %v", err, io.ErrClosedPipe)
 	}
 }
 

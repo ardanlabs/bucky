@@ -20,7 +20,8 @@ const (
 //
 // Supported encodings: 8-bit unsigned PCM, 16/24/32-bit signed PCM, and
 // 32-bit IEEE float. Other encodings (A-law, mu-law, ADPCM, etc.) return
-// an error.
+// an error. For WAVs written to a pipe, the decoder accepts an early EOF
+// only for the data sizes used as placeholders by FFmpeg, arecord and SoX.
 func DecodeWAV(r io.Reader) ([]float32, int, int, error) {
 	return DecodeWAVInto(nil, r)
 }
@@ -78,6 +79,7 @@ type wavInfo struct {
 	audioFormat   uint16
 	channels      uint16
 	sampleRate    uint32
+	blockAlign    uint16
 	bitsPerSample uint16
 	dst           []float32
 	samples       []float32
@@ -111,6 +113,7 @@ func readWAVFmt(r io.Reader, size uint32, info *wavInfo) error {
 	info.audioFormat = fmtChunk.AudioFormat
 	info.channels = fmtChunk.NumChannels
 	info.sampleRate = fmtChunk.SampleRate
+	info.blockAlign = fmtChunk.BlockAlign
 	info.bitsPerSample = fmtChunk.BitsPerSample
 
 	// WAVEFORMATEX / EXTENSIBLE adds extra bytes after the basic 16.
@@ -133,8 +136,8 @@ func readWAVData(r io.Reader, size uint32, info *wavInfo) (bool, error) {
 	if !info.fmtFound {
 		return false, errors.New("audio: data chunk before fmt chunk")
 	}
-	data := make([]byte, size)
-	if _, err := io.ReadFull(r, data); err != nil {
+	data, err := readWAVBytes(r, size, info.blockAlign)
+	if err != nil {
 		return false, err
 	}
 	s, err := decodeWAVData(info.dst, data, info.audioFormat, info.bitsPerSample)
@@ -143,11 +146,46 @@ func readWAVData(r io.Reader, size uint32, info *wavInfo) (bool, error) {
 	}
 	info.samples = s
 	// WAV chunks are 2-byte aligned; consume an odd-length pad byte.
-	if size%2 == 1 {
+	if size%2 == 1 && uint32(len(data)) == size {
 		var pad [1]byte
 		_, _ = io.ReadFull(r, pad[:])
 	}
 	return true, nil
+}
+
+func readWAVBytes(r io.Reader, size uint32, blockAlign uint16) ([]byte, error) {
+	// Keep the single allocation for common recordings. For large chunks,
+	// grow with the input rather than reserving gigabytes from the header.
+	const maxPrealloc = 64 << 20
+	if size <= maxPrealloc {
+		data := make([]byte, size)
+		_, err := io.ReadFull(r, data)
+		return data, err
+	}
+
+	data, err := io.ReadAll(io.LimitReader(r, int64(size)))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) == 0 {
+		return nil, io.EOF
+	}
+	if uint32(len(data)) != size && !wavPlaceholder(size, blockAlign) {
+		return nil, io.ErrUnexpectedEOF
+	}
+	return data, nil
+}
+
+// Encoders writing to a pipe cannot seek back to fill in the data size.
+// SoX rounds its placeholder down to a whole number of audio frames.
+func wavPlaceholder(size uint32, blockAlign uint16) bool {
+	const (
+		ffmpeg  = 0xFFFFFFFF
+		arecord = 0x80000000
+		sox     = 0x7FFFF000
+	)
+	frame := uint32(blockAlign)
+	return size == ffmpeg || size == arecord || (frame != 0 && size == sox-sox%frame)
 }
 
 func skipWAVChunk(r io.Reader, size uint32) error {
