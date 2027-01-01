@@ -19,6 +19,16 @@ var ProgressTracker = DefaultProgressTracker()
 // download progress to stdout.
 func DefaultProgressTracker() getter.ProgressTracker {
 	progFunc := func(src string, currentSize int64, totalSize int64, mibPerSec float64, complete bool) {
+		// Without a Content-Length, go-getter reports a total one byte below the
+		// starting offset, so there is no percentage to show.
+		if currentSize > totalSize {
+			fmt.Printf("\r%s: %d MiB (%.2f MiB/s)\033[K", src, currentSize/mib, mibPerSec)
+			if complete {
+				fmt.Println()
+			}
+			return
+		}
+
 		pct := float64(currentSize) / float64(totalSize) * 100
 		bar := int(pct / 2)
 		fmt.Printf("\r[%-50s] %6.1f%% - %d/%d MiB (%.2f MiB/s)\033[K", strings.Repeat("#", bar)+strings.Repeat(".", 50-bar), pct, currentSize/(1024*1024), totalSize/(1024*1024), mibPerSec)
