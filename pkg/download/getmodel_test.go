@@ -167,6 +167,55 @@ func TestGetModelSuccess(t *testing.T) {
 	}
 }
 
+// TestGetModelUnknownSize downloads from a server that sends the body without
+// a Content-Length, both from scratch and on top of a partial file, and
+// verifies the default progress tracker copes with the missing total.
+func TestGetModelUnknownSize(t *testing.T) {
+	payload := "hello whisper"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodHead {
+			w.Header().Set("Accept-Ranges", "bytes")
+			w.Header().Set("Content-Length", fmt.Sprint(len(payload)))
+			return
+		}
+
+		body := payload
+		if r.Header.Get("Range") == "bytes=5-" {
+			body = payload[5:]
+			w.WriteHeader(http.StatusPartialContent)
+		}
+
+		// Flushing the headers first makes the response chunked.
+		w.(http.Flusher).Flush()
+		_, _ = io.WriteString(w, body)
+	}))
+	defer srv.Close()
+
+	for name, partial := range map[string]string{"new": "", "resumed": payload[:5]} {
+		t.Run(name, func(t *testing.T) {
+			destDir := t.TempDir()
+			target := filepath.Join(destDir, "ggml-fake.bin")
+			if partial != "" {
+				if err := os.WriteFile(target, []byte(partial), 0o644); err != nil {
+					t.Fatalf("WriteFile: %v", err)
+				}
+			}
+
+			if err := getModel(context.Background(), srv.URL+"/ggml-fake.bin", destDir, DefaultProgressTracker()); err != nil {
+				t.Fatalf("getModel: %v", err)
+			}
+
+			got, err := os.ReadFile(target)
+			if err != nil {
+				t.Fatalf("ReadFile: %v", err)
+			}
+			if string(got) != payload {
+				t.Errorf("payload: got %q, want %q", got, payload)
+			}
+		})
+	}
+}
+
 // TestGetModelContextCanceled drives getModel against a server that blocks
 // forever, cancels the context mid-flight, and verifies the call aborts.
 // A bug that severs ctx propagation through go-getter would block this
