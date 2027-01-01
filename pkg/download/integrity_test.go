@@ -212,6 +212,109 @@ func TestGetWithContextPinned(t *testing.T) {
 	}
 }
 
+func TestReplaceInstall(t *testing.T) {
+	const (
+		backend = "libggml-vulkan.so"
+		oldName = "whisper-v1.9.5-bin-ubuntu-vulkan-x64.tar.gz"
+		newName = "whisper-v1.9.6-bin-ubuntu-cpu-x64.tar.gz"
+	)
+	oldFiles := map[string]string{backend: "vulkan", "libwhisper.so.1.9.5": "previous"}
+	newFiles := map[string]string{"libwhisper.so.1.9.6": "replacement"}
+	oldArchive := linuxArchive(t, oldFiles, nil)
+	newArchive := linuxArchive(t, newFiles, nil)
+	oldManifest := manifestJSON(t, "v1.9.5", oldName, sumBytes(oldArchive), map[string]string{
+		backend: sumString("vulkan"), "libwhisper.so.1.9.5": sumString("previous"),
+	}, nil)
+	newManifest := manifestJSON(t, "v1.9.6", newName, sumBytes(newArchive), map[string]string{
+		"libwhisper.so.1.9.6": sumString("replacement"),
+	}, nil)
+	assets := map[string][]byte{"v1.9.5.json": oldManifest, "v1.9.6.json": newManifest, oldName: oldArchive, newName: newArchive}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, ok := assets[filepath.Base(r.URL.Path)]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		if _, err := w.Write(body); err != nil {
+			t.Error(err)
+		}
+	}))
+	defer server.Close()
+	restoreDownloadURLs(t, server.URL)
+
+	tests := []struct {
+		name    string
+		content string
+		record  string
+		link    bool
+		wantErr error
+	}{
+		{"unchanged", "vulkan", "vulkan", false, nil},
+		{"modified", "local", "vulkan", false, ErrRecordMismatch},
+		{"modified file and record", "local", "local", false, ErrRecordMismatch},
+		{"link to identical bytes", "vulkan", "vulkan", true, ErrRecordMismatch},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.link && runtime.GOOS == "windows" {
+				t.Skip("creating symlinks requires additional privileges on Windows")
+			}
+			dir := t.TempDir()
+			if err := GetWithContext(t.Context(), "amd64", "linux", "vulkan", "v1.9.5@sha256:"+sumBytes(oldManifest), dir, nil); err != nil {
+				t.Fatal(err)
+			}
+			old, err := ReadInstallRecord(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(dir, backend)
+			if err := os.WriteFile(path, []byte(tt.content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if tt.link {
+				if err := os.Rename(path, path+".copy"); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(backend+".copy", path); err != nil {
+					t.Fatal(err)
+				}
+			}
+			old.Asset.Files[backend] = sumString(tt.record)
+			old.Asset.Files["notes.txt"] = sumString("mine")
+			if err := os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("mine"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := WriteInstallRecord(dir, *old); err != nil {
+				t.Fatal(err)
+			}
+
+			err = GetWithContext(t.Context(), "amd64", "linux", "cpu", "v1.9.6", dir, nil)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("replace: got %v, want %v", err, tt.wantErr)
+			}
+			if got, err := os.ReadFile(filepath.Join(dir, "notes.txt")); err != nil || string(got) != "mine" {
+				t.Errorf("unpublished file: got %q, %v, want mine", got, err)
+			}
+			report, err := VerifyInstall(t.Context(), dir, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tt.wantErr == nil {
+				if report.Tag != "v1.9.6" || report.Verified != 1 || report.Unexpected != 1 {
+					t.Errorf("got %+v, want the CPU library and notes.txt only", report)
+				}
+				return
+			}
+			if got, err := os.ReadFile(path); err != nil || string(got) != tt.content || report.Tag != "v1.9.5" {
+				t.Errorf("after refusal: got %q, %v, %s, want %q and v1.9.5", got, err, report.Tag, tt.content)
+			}
+			if _, err := os.Stat(filepath.Join(dir, "libwhisper.so.1.9.6")); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("replacement library: got %v, want absent", err)
+			}
+		})
+	}
+}
+
 func TestGetWithContextRejectsManifestMismatchBeforeDownload(t *testing.T) {
 	const tag = "v1.9.3"
 	assetRequests := 0

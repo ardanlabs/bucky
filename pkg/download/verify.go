@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"net"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -142,61 +141,20 @@ func VerifyInstall(ctx context.Context, libPath, version string) (*VerifyReport,
 	}
 
 	seen := make(map[string]bool)
-	err = filepath.WalkDir(libPath, func(path string, entry fs.DirEntry, walkErr error) error {
+	files := os.DirFS(libPath)
+	err = fs.WalkDir(files, ".", func(name string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
-		if entry.IsDir() {
-			return nil
-		}
-		name, err := filepath.Rel(libPath, path)
-		if err != nil {
-			return err
-		}
-		name = filepath.ToSlash(name)
-		if name == InstallRecordName {
+		if entry.IsDir() || name == InstallRecordName {
 			return nil
 		}
 		seen[name] = true
-		if entry.Type()&fs.ModeSymlink != 0 {
-			want, ok := wantLinks[name]
-			if !ok {
-				if _, shouldBeFile := wantFiles[name]; shouldBeFile {
-					report.add(name, FileChanged)
-				} else {
-					report.add(name, FileUnexpected)
-				}
-				return nil
-			}
-			got, err := os.Readlink(path)
-			if err != nil {
-				return err
-			}
-			if got != want {
-				report.add(name, FileChanged)
-			} else {
-				report.add(name, FileVerified)
-			}
-			return nil
-		}
-		want, ok := wantFiles[name]
-		if !ok {
-			if _, shouldBeLink := wantLinks[name]; shouldBeLink {
-				report.add(name, FileChanged)
-			} else {
-				report.add(name, FileUnexpected)
-			}
-			return nil
-		}
-		got, err := hashFile(path)
+		state, err := verifyPath(files, name, entry.Type(), wantFiles[name], wantLinks[name])
 		if err != nil {
 			return err
 		}
-		if strings.EqualFold(got, want) {
-			report.add(name, FileVerified)
-		} else {
-			report.add(name, FileChanged)
-		}
+		report.add(name, state)
 		return nil
 	})
 	if err != nil {
@@ -230,6 +188,28 @@ func (r *VerifyReport) add(name string, state FileState) {
 	}
 }
 
-func hashFile(path string) (string, error) {
-	return fileSHA256(path)
+// verifyPath checks the path type before reading it. A link to identical
+// bytes is still a change, and link targets must match exactly.
+func verifyPath(files fs.FS, name string, mode fs.FileMode, digest, link string) (FileState, error) {
+	switch {
+	case digest == "" && link == "":
+		return FileUnexpected, nil
+	case digest != "" && mode.IsRegular():
+		got, err := fileSHA256(files, name)
+		if err != nil {
+			return FileChanged, err
+		}
+		if strings.EqualFold(got, digest) {
+			return FileVerified, nil
+		}
+	case link != "" && mode&fs.ModeSymlink != 0:
+		got, err := fs.ReadLink(files, name)
+		if err != nil {
+			return FileChanged, err
+		}
+		if got == link {
+			return FileVerified, nil
+		}
+	}
+	return FileChanged, nil
 }
