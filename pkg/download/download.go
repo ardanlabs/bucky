@@ -259,8 +259,21 @@ func GetWithContext(ctx context.Context, architecture string, operatingSystem st
 		return fmt.Errorf("%w: %s has no archive digest in the digests of %s", ErrDigestMissing, url, version)
 	}
 
+	stale, err := staleFiles(ctx, dest, m, entry)
+	if err != nil {
+		return err
+	}
+
 	if err := getFunc(ctx, url, dest, osVal, entry.SHA256, progress); err != nil {
 		return err
+	}
+
+	// The previous record stays in place until this succeeds, so a retry finds
+	// the same files.
+	for _, path := range stale {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("remove file of the previous installation: %w", err)
+		}
 	}
 
 	record := InstallRecord{

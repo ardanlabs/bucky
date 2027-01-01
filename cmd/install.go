@@ -3,6 +3,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -72,7 +73,11 @@ func runInstall(c *cli.Context) error {
 	}
 
 	if !upgrade {
-		if _, err := os.Stat(filepath.Join(libPath, download.LibraryName(runtime.GOOS))); !os.IsNotExist(err) {
+		installed, err := checkInstalled(c, libPath)
+		if err != nil {
+			return fmt.Errorf("existing whisper.cpp installation at %s (replace it with --upgrade): %w", libPath, err)
+		}
+		if installed {
 			fmt.Println("whisper.cpp already installed at", libPath)
 			return nil
 		}
@@ -112,6 +117,77 @@ func runInstall(c *cli.Context) error {
 	}
 
 	return nil
+}
+
+// checkInstalled reports whether libPath already holds whisper.cpp libraries. It
+// fails if they are not the ones asked for with -os, -p and -v, including the
+// manifest digest of a pinned version.
+//
+// A flag that was not passed is not compared, so a plain `bucky install` keeps
+// accepting any libraries for this host. Neither is "latest", which would need
+// the network. Without libraries for this host the OS is always compared: they
+// must not replace the ones recorded for another OS.
+func checkInstalled(c *cli.Context, libPath string) (bool, error) {
+	osInstall := c.String("os")
+	processor := c.String("processor")
+	version := c.String("version")
+	if version == "latest" {
+		version = ""
+	}
+	hostLibrary := hasLibrary(libPath, runtime.GOOS)
+	if hostLibrary && !c.IsSet("os") && processor == "" && version == "" {
+		return true, nil
+	}
+
+	installed, err := download.ReadInstallRecord(libPath)
+	switch {
+	case err != nil && !hostLibrary:
+		// A new directory, or a record that says nothing about its libraries.
+		return false, nil
+	case errors.Is(err, os.ErrNotExist):
+		return false, download.ErrNoInstallRecord
+	case err != nil:
+		return false, err
+	}
+	tag, pin, err := download.ParsePinnedVersion(version)
+	if err != nil {
+		return false, err
+	}
+
+	if (c.IsSet("os") || !hostLibrary) && osInstall != installed.OS {
+		return false, fmt.Errorf("%w: installed os %s, requested %s", download.ErrRecordMismatch, installed.OS, osInstall)
+	}
+	if processor != "" && backendName(installed.OS, processor) != backendName(installed.OS, installed.Processor) {
+		return false, fmt.Errorf("%w: installed processor %s, requested %s", download.ErrRecordMismatch, installed.Processor, processor)
+	}
+	if tag != "" && tag != installed.Tag {
+		return false, fmt.Errorf("%w: installed version %s, requested %s", download.ErrRecordMismatch, installed.Tag, tag)
+	}
+	if pin != "" && !strings.EqualFold(pin, installed.ManifestSHA256) {
+		digest := "without a manifest digest"
+		if installed.ManifestSHA256 != "" {
+			digest = "from manifest sha256:" + installed.ManifestSHA256
+		}
+		return false, fmt.Errorf("%w: installed %s %s, requested sha256:%s", download.ErrRecordMismatch, installed.Tag, digest, pin)
+	}
+	return hostLibrary || hasLibrary(libPath, installed.OS), nil
+}
+
+func hasLibrary(libPath, osInstall string) bool {
+	_, err := os.Stat(filepath.Join(libPath, download.LibraryName(osInstall)))
+	return !os.IsNotExist(err)
+}
+
+// backendName gives processors that select the same archive a single name.
+func backendName(osInstall, processor string) string {
+	switch {
+	case processor == "cuda":
+		return "cuda12"
+	case osInstall == "darwin" && processor == "cpu":
+		return "metal"
+	default:
+		return processor
+	}
 }
 
 // defaultProcessor picks a sensible default backend per OS, matching how

@@ -1,10 +1,13 @@
 package download
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -56,4 +59,55 @@ func ReadInstallRecord(libPath string) (*InstallRecord, error) {
 		return nil, fmt.Errorf("reading install record: %w", err)
 	}
 	return &record, nil
+}
+
+// staleFiles returns the paths in dest that belong to the recorded installation
+// but not to current, the asset about to replace it. Left behind, a library such
+// as libggml-vulkan.so would still be loaded as a backend.
+//
+// The record alone never decides what is deleted: a path must also be in the
+// publisher manifest of the recorded release, and its contents must still be the
+// recorded ones.
+func staleFiles(ctx context.Context, dest string, m *manifest, current manifestAsset) ([]string, error) {
+	previous, err := ReadInstallRecord(dest)
+	if err != nil || VersionIsValid(previous.Tag) != nil {
+		// A fresh install or a repair without a usable record owns no old files.
+		return nil, nil
+	}
+	if previous.Tag != m.Tag {
+		if m, _, err = fetchManifest(ctx, previous.Tag, ""); err != nil {
+			return nil, fmt.Errorf("digests of the previous installation: %w", err)
+		}
+	}
+	published, ok := m.assetFor(previous.Asset.URL)
+	if !ok {
+		return nil, nil
+	}
+
+	var stale []string
+	add := func(name, want string, read func(string) (string, error)) error {
+		if want == "" || current.Files[name] != "" || current.Links[name] != "" {
+			return nil
+		}
+		path := filepath.Join(dest, filepath.FromSlash(name))
+		if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if got, err := read(path); err != nil || !strings.EqualFold(got, want) {
+			return fmt.Errorf("%w: refusing to remove modified file %s", ErrRecordMismatch, path)
+		}
+		stale = append(stale, path)
+		return nil
+	}
+	for name := range published.Files {
+		if err := add(name, previous.Asset.Files[name], hashFile); err != nil {
+			return nil, err
+		}
+	}
+	for name := range published.Links {
+		if err := add(name, previous.Asset.Links[name], os.Readlink); err != nil {
+			return nil, err
+		}
+	}
+	return stale, nil
 }

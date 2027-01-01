@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -210,6 +211,137 @@ func TestGetWithContextPinned(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestGetWithContextReplacesPreviousInstall(t *testing.T) {
+	const (
+		tag     = "v1.9.6"
+		oldTag  = "v1.9.5"
+		cpu     = "whisper-%s-bin-ubuntu-cpu-x64.tar.gz"
+		vulkan  = "whisper-%s-bin-ubuntu-vulkan-x64.tar.gz"
+		backend = "libggml-vulkan.so"
+	)
+	type bundle struct{ files, links map[string]string }
+	cpuBundle := func(tag string) bundle {
+		lib := "libwhisper.so." + tag[1:]
+		return bundle{map[string]string{lib: "whisper " + tag}, map[string]string{"libwhisper.so": lib}}
+	}
+	vulkanBundle := func(tag string) bundle {
+		b := cpuBundle(tag)
+		b.files[backend] = "vulkan " + tag
+		return b
+	}
+
+	archives := make(map[string][]byte)
+	for _, tag := range []string{oldTag, tag} {
+		assets := make(map[string]manifestAsset)
+		for pattern, b := range map[string]bundle{cpu: cpuBundle(tag), vulkan: vulkanBundle(tag)} {
+			name := fmt.Sprintf(pattern, tag)
+			archive := linuxArchive(t, b.files, b.links)
+			archives["/ardanlabs/bucky-builder/releases/download/"+tag+"/"+name] = archive
+			sums := make(map[string]string)
+			for file, body := range b.files {
+				sums[file] = sumString(body)
+			}
+			assets[name] = manifestAsset{SHA256: sumBytes(archive), Files: sums, Links: b.links}
+		}
+		body, err := json.Marshal(manifest{Version: 1, Tag: tag, Sources: map[string]manifestSource{BuckyBuilderRepo: {Tag: tag, Assets: assets}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		archives["/digests/"+tag+".json"] = body
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, ok := archives[r.URL.Path]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write(body)
+	}))
+	defer server.Close()
+	restoreDownloadURLs(t, server.URL)
+
+	tests := []struct {
+		name         string
+		oldTag       string
+		oldProcessor string
+		processor    string
+	}{
+		{"other processor", tag, "vulkan", "cpu"},
+		{"other processor and version", oldTag, "vulkan", "cpu"},
+		{"other version", oldTag, "vulkan", "vulkan"},
+		{"added backend", tag, "cpu", "vulkan"},
+		{"same bundle", tag, "vulkan", "vulkan"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dest := t.TempDir()
+			if err := GetWithContext(t.Context(), "amd64", "linux", tt.oldProcessor, tt.oldTag, dest, nil); err != nil {
+				t.Fatal(err)
+			}
+			if err := GetWithContext(t.Context(), "amd64", "linux", tt.processor, tag, dest, nil); err != nil {
+				t.Fatal(err)
+			}
+			report, err := VerifyInstall(t.Context(), dest, tag)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !report.OK() {
+				t.Errorf("files = %+v, want only the files of the %s bundle", report.Files, tt.processor)
+			}
+		})
+	}
+
+	t.Run("files that are not ours", func(t *testing.T) {
+		dest := t.TempDir()
+		if err := GetWithContext(t.Context(), "amd64", "linux", "vulkan", tag, dest, nil); err != nil {
+			t.Fatal(err)
+		}
+		record, err := ReadInstallRecord(dest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// notes.txt is not in the record. libother.so is, but was never published.
+		for _, name := range []string{"notes.txt", "libother.so"} {
+			if err := os.WriteFile(filepath.Join(dest, name), []byte(name), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		record.Asset.Files["libother.so"] = sumString("libother.so")
+		if err := WriteInstallRecord(dest, *record); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := GetWithContext(t.Context(), "amd64", "linux", "cpu", tag, dest, nil); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"notes.txt", "libother.so"} {
+			if _, err := os.Stat(filepath.Join(dest, name)); err != nil {
+				t.Errorf("%s: %v, want it kept", name, err)
+			}
+		}
+	})
+
+	t.Run("modified library", func(t *testing.T) {
+		dest := t.TempDir()
+		if err := GetWithContext(t.Context(), "amd64", "linux", "vulkan", tag, dest, nil); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dest, backend)
+		if err := os.WriteFile(path, []byte("modified"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := GetWithContext(t.Context(), "amd64", "linux", "cpu", tag, dest, nil); !errors.Is(err, ErrRecordMismatch) {
+			t.Errorf("error = %v, want %v", err, ErrRecordMismatch)
+		}
+		if got, err := os.ReadFile(path); err != nil || string(got) != "modified" {
+			t.Errorf("%s = %q, %v, want it unchanged", backend, got, err)
+		}
+		if record, err := ReadInstallRecord(dest); err != nil || record.Processor != "vulkan" {
+			t.Errorf("record = %+v, %v, want the vulkan one", record, err)
+		}
+	})
 }
 
 func TestGetWithContextRejectsManifestMismatchBeforeDownload(t *testing.T) {

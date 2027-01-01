@@ -93,7 +93,11 @@ installed. Linux CUDA bundles require matching `libcudart.so.12` and
 NVIDIA driver. Both runtime majors can coexist. Keep Jetson Orin on CUDA 12
 unless its JetPack/runtime supports CUDA 13.
 
-To replace an existing installation with CUDA 13:
+If the directory already holds libraries for another processor, OS or version
+than the one passed with `-p`, `-os` or `-v`, `bucky install` reports an error.
+Without `-os`, libraries installed for an OS other than the host's are also an
+error. Add `--upgrade` to replace them. For example, to replace an existing
+installation with CUDA 13:
 
 ```sh
 ./bucky install -lib ./lib --processor cuda13 --upgrade
