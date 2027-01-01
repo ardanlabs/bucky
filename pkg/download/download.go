@@ -108,10 +108,23 @@ func getLatestVersion() (string, error) {
 	return result.TagName, nil
 }
 
+// backend resolves aliases to the processor used in the archive name.
+func (p Processor) backend(os OS) Processor {
+	switch {
+	case p == CUDA12:
+		return CUDA
+	case os == Darwin && p == CPU:
+		return Metal
+	default:
+		return p
+	}
+}
+
 // getDownloadLocationAndFilename returns the download URL location and the
 // asset filename for the given parameters.
 func getDownloadLocationAndFilename(arch Arch, os OS, prcssr Processor, version string) (location, filename string, err error) {
 	buckyBuilder := fmt.Sprintf(buckyBuilderReleaseURL, version)
+	prcssr = prcssr.backend(os)
 
 	switch os {
 	case Darwin:
@@ -120,7 +133,7 @@ func getDownloadLocationAndFilename(arch Arch, os OS, prcssr Processor, version 
 		// download is small. extractDarwinXCFramework still expects the
 		// build-apple/whisper.xcframework/macos-arm64_x86_64/... layout.
 		switch prcssr {
-		case CPU, Metal:
+		case Metal:
 			location = buckyBuilder
 			filename = fmt.Sprintf("whisper-%s-bin-darwin-metal-universal.zip", version)
 		default:
@@ -137,7 +150,7 @@ func getDownloadLocationAndFilename(arch Arch, os OS, prcssr Processor, version 
 			// as Linux (GGML_CPU_ALL_VARIANTS=ON, GGML_BACKEND_DL=ON).
 			location = buckyBuilder
 			filename = fmt.Sprintf("whisper-%s-bin-windows-cpu-x64.zip", version)
-		case CUDA, CUDA12:
+		case CUDA:
 			if hasBuilderWindowsCUDA(version) {
 				location = buckyBuilder
 				filename = fmt.Sprintf("whisper-%s-bin-windows-cuda-x64.zip", version)
@@ -168,8 +181,6 @@ func getDownloadLocationAndFilename(arch Arch, os OS, prcssr Processor, version 
 		switch prcssr {
 		case CPU, CUDA, Vulkan:
 			filename = fmt.Sprintf("whisper-%s-bin-ubuntu-%s-%s.tar.gz", version, prcssr, archStr)
-		case CUDA12:
-			filename = fmt.Sprintf("whisper-%s-bin-ubuntu-cuda-%s.tar.gz", version, archStr)
 		case CUDA13:
 			filename = fmt.Sprintf("whisper-%s-bin-ubuntu-cuda-13-%s.tar.gz", version, archStr)
 		default:
@@ -259,7 +270,17 @@ func GetWithContext(ctx context.Context, architecture string, operatingSystem st
 		return fmt.Errorf("%w: %s has no archive digest in the digests of %s", ErrDigestMissing, url, version)
 	}
 
+	obsolete, err := obsoleteFiles(ctx, dest, m, entry)
+	if err != nil {
+		return err
+	}
+	if err := obsolete.checkObsolete(dest, false); err != nil {
+		return err
+	}
 	if err := getFunc(ctx, url, dest, osVal, entry.SHA256, progress); err != nil {
+		return err
+	}
+	if err := obsolete.checkObsolete(dest, true); err != nil {
 		return err
 	}
 

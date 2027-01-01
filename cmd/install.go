@@ -3,9 +3,9 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -72,7 +72,18 @@ func runInstall(c *cli.Context) error {
 	}
 
 	if !upgrade {
-		if _, err := os.Stat(filepath.Join(libPath, download.LibraryName(runtime.GOOS))); !os.IsNotExist(err) {
+		var requestedOS string
+		if c.IsSet("os") {
+			requestedOS = osInstall
+		}
+		installed, err := download.CheckInstalled(libPath, requestedOS, processor, version)
+		if errors.Is(err, download.ErrRecordMismatch) || errors.Is(err, download.ErrNoInstallRecord) {
+			return fmt.Errorf("installation at %s: %w; use --upgrade to replace it", libPath, err)
+		}
+		if err != nil {
+			return fmt.Errorf("checking installation at %s: %w", libPath, err)
+		}
+		if installed {
 			fmt.Println("whisper.cpp already installed at", libPath)
 			return nil
 		}

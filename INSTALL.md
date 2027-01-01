@@ -14,6 +14,19 @@ shared library. The expected filenames are:
 | darwin          | `libwhisper.dylib`                        |
 | windows         | `whisper.dll` (plus `ggml*.dll` siblings) |
 
+## Replacing an installation
+
+`bucky install` reuses an existing host library without going online. If you
+specify a processor (`-p`), OS (`-os`), or exact version (`-v`), it checks
+`bucky-install.json` and the requested OS's library before reporting success.
+Use `--upgrade` to change the installation or `--upgrade -v latest` to fetch
+the newest release.
+
+When switching bundles, Bucky removes obsolete files only if the previous
+release manifest, install record, and files on disk agree. If you have a
+hand-built or mixed installation, use a separate directory to avoid loading
+old backends that Bucky can't identify.
+
 ## macOS (arm64 / amd64)
 
 ```

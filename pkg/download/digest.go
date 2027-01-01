@@ -8,10 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -129,7 +131,7 @@ func fetchManifest(ctx context.Context, tag, want string) (*manifest, string, er
 }
 
 func verifyFile(filename, want string) error {
-	got, err := fileSHA256(filename)
+	got, err := fileSHA256(os.DirFS(filepath.Dir(filename)), filepath.Base(filename))
 	if err != nil {
 		return err
 	}
@@ -139,8 +141,8 @@ func verifyFile(filename, want string) error {
 	return nil
 }
 
-func fileSHA256(filename string) (string, error) {
-	f, err := os.Open(filename)
+func fileSHA256(fsys fs.FS, filename string) (string, error) {
+	f, err := fsys.Open(filename)
 	if err != nil {
 		return "", err
 	}
