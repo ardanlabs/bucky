@@ -110,6 +110,9 @@ func Init(path string) error {
 	return nil
 }
 
+// call is loader.Call under a name that *ModelLoader parameters cannot shadow.
+var call = loader.Call
+
 func loadError(name string, err error) error {
 	return fmt.Errorf("could not load %q: %w", name, err)
 }

@@ -127,7 +127,8 @@ func LangAutoDetect(ctx Context, offsetMs, nThreads int32, probs []float32) int3
 		probsPtr = unsafe.Pointer(unsafe.SliceData(probs))
 	}
 	var result ffi.Arg
-	langAutoDetectFunc.Call(
+	call(
+		langAutoDetectFunc,
 		unsafe.Pointer(&result),
 		unsafe.Pointer(&ctx),
 		unsafe.Pointer(&offsetMs),
@@ -152,7 +153,8 @@ func LangAutoDetectWithState(ctx Context, state State, offsetMs, nThreads int32,
 		probsPtr = unsafe.Pointer(unsafe.SliceData(probs))
 	}
 	var result ffi.Arg
-	langAutoDetectWithStateFunc.Call(
+	call(
+		langAutoDetectWithStateFunc,
 		unsafe.Pointer(&result),
 		unsafe.Pointer(&ctx),
 		unsafe.Pointer(&state),

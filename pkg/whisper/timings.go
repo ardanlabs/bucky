@@ -65,7 +65,7 @@ func PrintTimings(ctx Context) {
 	if ctx == 0 {
 		return
 	}
-	printTimingsFunc.Call(nil, unsafe.Pointer(&ctx))
+	call(printTimingsFunc, nil, unsafe.Pointer(&ctx))
 }
 
 // ResetTimings clears performance counters in ctx's default state. The
