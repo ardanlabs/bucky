@@ -133,6 +133,10 @@ func runWhisperTranscribe(c *cli.Context) error {
 		return fmt.Errorf("whisper.Init: %w", err)
 	}
 
+	if err := checkLanguage(c.String("lang")); err != nil {
+		return err
+	}
+
 	cparams := whisper.ContextDefaultParams()
 	ctx, err := whisper.InitFromFileWithParams(modelPath, cparams)
 	if err != nil {
@@ -161,6 +165,20 @@ func runWhisperTranscribe(c *cli.Context) error {
 	}
 
 	return printTranscribeResult(ctx, c.Bool("segments"))
+}
+
+// checkLanguage returns an error when whisper.cpp does not know lang.
+// whisper_full only logs an unknown language and keeps decoding with the wrong
+// token in its place. Empty and "auto" select auto-detection. whisper.Load
+// must have been called.
+func checkLanguage(lang string) error {
+	if lang == "" || lang == "auto" {
+		return nil
+	}
+	if whisper.LangID(lang) < 0 {
+		return fmt.Errorf("unknown language %q: use a code such as \"en\", or \"auto\" to detect it", lang)
+	}
+	return nil
 }
 
 func decodeAudioFile(audioPath string) ([]float32, error) {

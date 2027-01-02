@@ -1,7 +1,12 @@
 package cmd
 
 import (
+	"errors"
 	"flag"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/ardanlabs/bucky/pkg/whisper"
@@ -100,6 +105,50 @@ func TestApplyTranscribeParamsSetsSamplingFlags(t *testing.T) {
 	}
 	if wparams.MaxTokens != 64 {
 		t.Errorf("MaxTokens: got %d, want 64", wparams.MaxTokens)
+	}
+}
+
+func TestWhisperTranscribeLanguage(t *testing.T) {
+	libPath := os.Getenv("BUCKY_LIB")
+	if libPath == "" {
+		t.Skip("BUCKY_LIB not set; skipping whisper FFI test")
+	}
+
+	// The model does not exist, so a language that is accepted fails later,
+	// when the model is opened.
+	modelPath := filepath.Join(t.TempDir(), "missing.bin")
+
+	tests := []struct {
+		name  string
+		lang  string
+		known bool
+	}{
+		{name: "empty", lang: "", known: true},
+		{name: "auto", lang: "auto", known: true},
+		{name: "code", lang: "es", known: true},
+		{name: "full name", lang: "spanish", known: true},
+		{name: "three letter code", lang: "spa"},
+		{name: "locale", lang: "es-ES"},
+		{name: "upper case", lang: "ES"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			app := &cli.App{Name: "bucky", Commands: []*cli.Command{WhisperCmd}}
+			err := app.Run([]string{
+				"bucky", "whisper", "transcribe",
+				"--lib", libPath, "--model", modelPath, "--lang", tt.lang, "audio.wav",
+			})
+
+			if tt.known {
+				if !errors.Is(err, fs.ErrNotExist) {
+					t.Fatalf("got error %v, want the missing model error", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), "unknown language \""+tt.lang+"\"") {
+				t.Fatalf("got error %v, want unknown language %q", err, tt.lang)
+			}
+		})
 	}
 }
 
