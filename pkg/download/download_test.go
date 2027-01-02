@@ -2,6 +2,8 @@ package download
 
 import (
 	"errors"
+	"os/exec"
+	"runtime"
 	"testing"
 )
 
@@ -270,6 +272,55 @@ func TestCUDAAssets(t *testing.T) {
 			}
 			if want := "https://github.com/ardanlabs/bucky-builder/releases/download/v1.9.6"; location != want {
 				t.Errorf("location: got %q, want %q", location, want)
+			}
+		})
+	}
+}
+
+func TestHasCUDA(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("uses echo and false to stand in for nvidia-smi")
+	}
+
+	tests := []struct {
+		name          string
+		cmd           []string
+		wantInstalled bool
+		wantVersion   string
+	}{
+		{
+			name:          "cuda version",
+			cmd:           []string{"echo", "| NVIDIA-SMI 580.82.07              Driver Version: 580.82.07      CUDA Version: 13.0     |"},
+			wantInstalled: true,
+			wantVersion:   "13.0",
+		},
+		{
+			name:          "cuda umd version",
+			cmd:           []string{"echo", "| NVIDIA-SMI 615.78.05              KMD Version: 617.42        CUDA UMD Version: 13.4     |"},
+			wantInstalled: true,
+			wantVersion:   "13.4",
+		},
+		{
+			name:          "no cuda version",
+			cmd:           []string{"echo", "| NVIDIA-SMI 615.78.05              KMD Version: 617.42        CUDA UMD Version: N/A      |"},
+			wantInstalled: true,
+		},
+		{
+			name: "nvidia-smi fails",
+			cmd:  []string{"false"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			defer func(orig func(string, ...string) *exec.Cmd) { execCommand = orig }(execCommand)
+			execCommand = func(string, ...string) *exec.Cmd {
+				return exec.Command(tt.cmd[0], tt.cmd[1:]...)
+			}
+
+			installed, version := HasCUDA()
+			if installed != tt.wantInstalled || version != tt.wantVersion {
+				t.Errorf("HasCUDA() = %t, %q, want %t, %q", installed, version, tt.wantInstalled, tt.wantVersion)
 			}
 		})
 	}
