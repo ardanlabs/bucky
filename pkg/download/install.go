@@ -114,7 +114,7 @@ func HasCUDA() (bool, string) {
 	if err != nil {
 		return false, ""
 	}
-	re := regexp.MustCompile(`CUDA Version:\s*([0-9.]+)`)
+	re := regexp.MustCompile(`CUDA (?:UMD )?Version:\s*([0-9.]+)`)
 	matches := re.FindStringSubmatch(out.String())
 	if len(matches) >= 2 {
 		return true, matches[1]
