@@ -107,6 +107,6 @@ func ggmlBackendLoadAllFromPath(dirPath string) error {
 	if err != nil {
 		return err
 	}
-	ggmlBackendLoadAllFromPathFunc.Call(nil, unsafe.Pointer(&cpath))
+	call(ggmlBackendLoadAllFromPathFunc, nil, unsafe.Pointer(&cpath))
 	return nil
 }

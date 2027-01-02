@@ -140,7 +140,8 @@ func InitFromFileWithParams(pathModel string, params ContextParams) (Context, er
 		return ctx, err
 	}
 
-	initFromFileWithParamsFunc.Call(
+	call(
+		initFromFileWithParamsFunc,
 		unsafe.Pointer(&ctx),
 		unsafe.Pointer(&cpath),
 		unsafe.Pointer(&params),
@@ -168,14 +169,14 @@ func validateModelPath(pathModel string) error {
 // InitFromBufferWithParams loads a model from a memory buffer.
 func InitFromBufferWithParams(buffer unsafe.Pointer, bufferSize uint64, params ContextParams) (Context, error) {
 	var ctx Context
-	initFromBufferWithParamsFunc.Call(unsafe.Pointer(&ctx), unsafe.Pointer(&buffer), unsafe.Pointer(&bufferSize), unsafe.Pointer(&params))
+	call(initFromBufferWithParamsFunc, unsafe.Pointer(&ctx), unsafe.Pointer(&buffer), unsafe.Pointer(&bufferSize), unsafe.Pointer(&params))
 	return contextInitResult(ctx, "whisper_init_from_buffer_with_params")
 }
 
 // InitWithParams loads a model through loader callbacks.
 func InitWithParams(loader *ModelLoader, params ContextParams) (Context, error) {
 	var ctx Context
-	initWithParamsFunc.Call(unsafe.Pointer(&ctx), unsafe.Pointer(&loader), unsafe.Pointer(&params))
+	call(initWithParamsFunc, unsafe.Pointer(&ctx), unsafe.Pointer(&loader), unsafe.Pointer(&params))
 	return contextInitResult(ctx, "whisper_init_with_params")
 }
 
@@ -189,21 +190,21 @@ func InitFromFileWithParamsNoState(path string, params ContextParams) (Context, 
 		return 0, err
 	}
 	var ctx Context
-	initFromFileWithParamsNoStateFunc.Call(unsafe.Pointer(&ctx), unsafe.Pointer(&cpath), unsafe.Pointer(&params))
+	call(initFromFileWithParamsNoStateFunc, unsafe.Pointer(&ctx), unsafe.Pointer(&cpath), unsafe.Pointer(&params))
 	return contextInitResult(ctx, "whisper_init_from_file_with_params_no_state")
 }
 
 // InitFromBufferWithParamsNoState loads a buffer model without allocating its default state.
 func InitFromBufferWithParamsNoState(buffer unsafe.Pointer, size uint64, params ContextParams) (Context, error) {
 	var ctx Context
-	initFromBufferWithParamsNoStateFunc.Call(unsafe.Pointer(&ctx), unsafe.Pointer(&buffer), unsafe.Pointer(&size), unsafe.Pointer(&params))
+	call(initFromBufferWithParamsNoStateFunc, unsafe.Pointer(&ctx), unsafe.Pointer(&buffer), unsafe.Pointer(&size), unsafe.Pointer(&params))
 	return contextInitResult(ctx, "whisper_init_from_buffer_with_params_no_state")
 }
 
 // InitWithParamsNoState loads through callbacks without allocating a default state.
 func InitWithParamsNoState(loader *ModelLoader, params ContextParams) (Context, error) {
 	var ctx Context
-	initWithParamsNoStateFunc.Call(unsafe.Pointer(&ctx), unsafe.Pointer(&loader), unsafe.Pointer(&params))
+	call(initWithParamsNoStateFunc, unsafe.Pointer(&ctx), unsafe.Pointer(&loader), unsafe.Pointer(&params))
 	return contextInitResult(ctx, "whisper_init_with_params_no_state")
 }
 
@@ -219,7 +220,7 @@ func InitFromFile(path string) (Context, error) {
 		return 0, err
 	}
 	var ctx Context
-	initFromFileFunc.Call(unsafe.Pointer(&ctx), unsafe.Pointer(&cpath))
+	call(initFromFileFunc, unsafe.Pointer(&ctx), unsafe.Pointer(&cpath))
 	return contextInitResult(ctx, "whisper_init_from_file")
 }
 
@@ -228,7 +229,7 @@ func InitFromFile(path string) (Context, error) {
 // Deprecated: use InitFromBufferWithParams instead.
 func InitFromBuffer(buffer unsafe.Pointer, size uint64) (Context, error) {
 	var ctx Context
-	initFromBufferFunc.Call(unsafe.Pointer(&ctx), unsafe.Pointer(&buffer), unsafe.Pointer(&size))
+	call(initFromBufferFunc, unsafe.Pointer(&ctx), unsafe.Pointer(&buffer), unsafe.Pointer(&size))
 	return contextInitResult(ctx, "whisper_init_from_buffer")
 }
 
@@ -240,7 +241,7 @@ func InitFromBuffer(buffer unsafe.Pointer, size uint64) (Context, error) {
 // initialization API.
 func InitWithLoader(loader *ModelLoader) (Context, error) {
 	var ctx Context
-	initFunc.Call(unsafe.Pointer(&ctx), unsafe.Pointer(&loader))
+	call(initFunc, unsafe.Pointer(&ctx), unsafe.Pointer(&loader))
 	return contextInitResult(ctx, "whisper_init")
 }
 
@@ -256,7 +257,7 @@ func InitFromFileNoState(path string) (Context, error) {
 		return 0, err
 	}
 	var ctx Context
-	initFromFileNoStateFunc.Call(unsafe.Pointer(&ctx), unsafe.Pointer(&cpath))
+	call(initFromFileNoStateFunc, unsafe.Pointer(&ctx), unsafe.Pointer(&cpath))
 	return contextInitResult(ctx, "whisper_init_from_file_no_state")
 }
 
@@ -265,7 +266,7 @@ func InitFromFileNoState(path string) (Context, error) {
 // Deprecated: use InitFromBufferWithParamsNoState instead.
 func InitFromBufferNoState(buffer unsafe.Pointer, size uint64) (Context, error) {
 	var ctx Context
-	initFromBufferNoStateFunc.Call(unsafe.Pointer(&ctx), unsafe.Pointer(&buffer), unsafe.Pointer(&size))
+	call(initFromBufferNoStateFunc, unsafe.Pointer(&ctx), unsafe.Pointer(&buffer), unsafe.Pointer(&size))
 	return contextInitResult(ctx, "whisper_init_from_buffer_no_state")
 }
 
@@ -274,7 +275,7 @@ func InitFromBufferNoState(buffer unsafe.Pointer, size uint64) (Context, error) 
 // Deprecated: use InitWithParamsNoState instead.
 func InitNoState(loader *ModelLoader) (Context, error) {
 	var ctx Context
-	initNoStateFunc.Call(unsafe.Pointer(&ctx), unsafe.Pointer(&loader))
+	call(initNoStateFunc, unsafe.Pointer(&ctx), unsafe.Pointer(&loader))
 	return contextInitResult(ctx, "whisper_init_no_state")
 }
 

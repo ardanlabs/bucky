@@ -334,7 +334,8 @@ func VadInitFromFileWithParams(pathModel string, params VadContextParams) (VadCo
 		return vctx, err
 	}
 
-	vadInitFromFileWithParamsFunc.Call(
+	call(
+		vadInitFromFileWithParamsFunc,
 		unsafe.Pointer(&vctx),
 		unsafe.Pointer(&cpath),
 		unsafe.Pointer(&params),
@@ -352,7 +353,8 @@ func VadInitWithParams(loader *ModelLoader, params VadContextParams) (VadContext
 		return 0, errors.New("whisper.VadInitWithParams: nil loader")
 	}
 	var vctx VadContext
-	vadInitWithParamsFunc.Call(
+	call(
+		vadInitWithParamsFunc,
 		unsafe.Pointer(&vctx),
 		unsafe.Pointer(&loader),
 		unsafe.Pointer(&params),
@@ -374,7 +376,8 @@ func VadDetectSpeech(vctx VadContext, samples []float32) bool {
 	nSamples := int32(len(samples))
 
 	var result ffi.Arg
-	vadDetectSpeechFunc.Call(
+	call(
+		vadDetectSpeechFunc,
 		unsafe.Pointer(&result),
 		unsafe.Pointer(&vctx),
 		unsafe.Pointer(&samplesPtr),
@@ -393,7 +396,8 @@ func VadDetectSpeechNoReset(vctx VadContext, samples []float32) bool {
 	nSamples := int32(len(samples))
 
 	var result ffi.Arg
-	vadDetectSpeechNoResetFunc.Call(
+	call(
+		vadDetectSpeechNoResetFunc,
 		unsafe.Pointer(&result),
 		unsafe.Pointer(&vctx),
 		unsafe.Pointer(&samplesPtr),
@@ -448,7 +452,8 @@ func VadSegmentsFromProbs(vctx VadContext, params VadParams) (VadSegments, error
 		return 0, errors.New("whisper.VadSegmentsFromProbs: nil context")
 	}
 	var segs VadSegments
-	vadSegmentsFromProbsFunc.Call(
+	call(
+		vadSegmentsFromProbsFunc,
 		unsafe.Pointer(&segs),
 		unsafe.Pointer(&vctx),
 		unsafe.Pointer(&params),
@@ -472,7 +477,8 @@ func VadSegmentsFromSamples(vctx VadContext, params VadParams, samples []float32
 	nSamples := int32(len(samples))
 
 	var segs VadSegments
-	vadSegmentsFromSamplesFunc.Call(
+	call(
+		vadSegmentsFromSamplesFunc,
 		unsafe.Pointer(&segs),
 		unsafe.Pointer(&vctx),
 		unsafe.Pointer(&params),

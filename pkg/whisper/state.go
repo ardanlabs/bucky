@@ -114,7 +114,7 @@ func InitState(ctx Context) (State, error) {
 		return 0, errors.New("whisper.InitState: nil context")
 	}
 	var state State
-	initStateFunc.Call(unsafe.Pointer(&state), unsafe.Pointer(&ctx))
+	call(initStateFunc, unsafe.Pointer(&state), unsafe.Pointer(&ctx))
 	if state == 0 {
 		return 0, errors.New("whisper_init_state returned NULL")
 	}
@@ -147,7 +147,8 @@ func FullWithState(ctx Context, state State, params WhisperFullParams, samples [
 	nSamples := int32(len(samples))
 
 	var result ffi.Arg
-	fullWithStateFunc.Call(
+	call(
+		fullWithStateFunc,
 		unsafe.Pointer(&result),
 		unsafe.Pointer(&ctx),
 		unsafe.Pointer(&state),

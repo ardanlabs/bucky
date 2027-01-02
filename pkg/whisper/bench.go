@@ -47,7 +47,7 @@ func loadBenchFuncs(lib ffi.Lib) error {
 // count. Returns the C return code (0 on success).
 func BenchMemcpy(nThreads int32) int32 {
 	var result ffi.Arg
-	benchMemcpyFunc.Call(unsafe.Pointer(&result), unsafe.Pointer(&nThreads))
+	call(benchMemcpyFunc, unsafe.Pointer(&result), unsafe.Pointer(&nThreads))
 	return int32(result)
 }
 
@@ -55,7 +55,7 @@ func BenchMemcpy(nThreads int32) int32 {
 // summary string produced by whisper.cpp.
 func BenchMemcpyStr(nThreads int32) string {
 	var ptr *byte
-	benchMemcpyStrFunc.Call(unsafe.Pointer(&ptr), unsafe.Pointer(&nThreads))
+	call(benchMemcpyStrFunc, unsafe.Pointer(&ptr), unsafe.Pointer(&nThreads))
 	if ptr == nil {
 		return ""
 	}
@@ -66,7 +66,7 @@ func BenchMemcpyStr(nThreads int32) string {
 // given thread count. Returns the C return code (0 on success).
 func BenchGGMLMulMat(nThreads int32) int32 {
 	var result ffi.Arg
-	benchGGMLMulMatFunc.Call(unsafe.Pointer(&result), unsafe.Pointer(&nThreads))
+	call(benchGGMLMulMatFunc, unsafe.Pointer(&result), unsafe.Pointer(&nThreads))
 	return int32(result)
 }
 
@@ -74,7 +74,7 @@ func BenchGGMLMulMat(nThreads int32) int32 {
 // human-readable summary string produced by whisper.cpp.
 func BenchGGMLMulMatStr(nThreads int32) string {
 	var ptr *byte
-	benchGGMLMulMatStrFunc.Call(unsafe.Pointer(&ptr), unsafe.Pointer(&nThreads))
+	call(benchGGMLMulMatStrFunc, unsafe.Pointer(&ptr), unsafe.Pointer(&nThreads))
 	if ptr == nil {
 		return ""
 	}

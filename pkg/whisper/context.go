@@ -171,7 +171,8 @@ func CtxInitOpenVINOEncoder(ctx Context, modelPath, device, cacheDir string) (in
 		}
 	}
 	var result ffi.Arg
-	ctxInitOpenVINOEncoderFunc.Call(
+	call(
+		ctxInitOpenVINOEncoderFunc,
 		unsafe.Pointer(&result),
 		unsafe.Pointer(&ctx),
 		unsafe.Pointer(&model),
@@ -202,7 +203,8 @@ func CtxInitOpenVINOEncoderWithState(ctx Context, state State, modelPath, device
 		}
 	}
 	var result ffi.Arg
-	ctxInitOpenVINOEncoderWithStateFunc.Call(
+	call(
+		ctxInitOpenVINOEncoderWithStateFunc,
 		unsafe.Pointer(&result),
 		unsafe.Pointer(&ctx),
 		unsafe.Pointer(&state),

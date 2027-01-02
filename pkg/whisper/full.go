@@ -69,7 +69,8 @@ func Full(ctx Context, params WhisperFullParams, samples []float32) error {
 	nSamples := int32(len(samples))
 
 	var result ffi.Arg
-	fullFunc.Call(
+	call(
+		fullFunc,
 		unsafe.Pointer(&result),
 		unsafe.Pointer(&ctx),
 		unsafe.Pointer(&params),
@@ -101,7 +102,8 @@ func FullParallel(ctx Context, params WhisperFullParams, samples []float32, nPro
 	nSamples := int32(len(samples))
 
 	var result ffi.Arg
-	fullParallelFunc.Call(
+	call(
+		fullParallelFunc,
 		unsafe.Pointer(&result),
 		unsafe.Pointer(&ctx),
 		unsafe.Pointer(&params),

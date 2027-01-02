@@ -120,7 +120,7 @@ func Encode(ctx Context, offset, nThreads int32) error {
 		return errors.New("whisper.Encode: nil context")
 	}
 	var result ffi.Arg
-	encodeFunc.Call(unsafe.Pointer(&result), unsafe.Pointer(&ctx), unsafe.Pointer(&offset), unsafe.Pointer(&nThreads))
+	call(encodeFunc, unsafe.Pointer(&result), unsafe.Pointer(&ctx), unsafe.Pointer(&offset), unsafe.Pointer(&nThreads))
 	return lowLevelResult("whisper_encode", result)
 }
 
@@ -130,7 +130,7 @@ func EncodeWithState(ctx Context, state State, offset, nThreads int32) error {
 		return errors.New("whisper.EncodeWithState: nil context or state")
 	}
 	var result ffi.Arg
-	encodeWithStateFunc.Call(unsafe.Pointer(&result), unsafe.Pointer(&ctx), unsafe.Pointer(&state), unsafe.Pointer(&offset), unsafe.Pointer(&nThreads))
+	call(encodeWithStateFunc, unsafe.Pointer(&result), unsafe.Pointer(&ctx), unsafe.Pointer(&state), unsafe.Pointer(&offset), unsafe.Pointer(&nThreads))
 	return lowLevelResult("whisper_encode_with_state", result)
 }
 
@@ -145,7 +145,7 @@ func Decode(ctx Context, tokens []Token, nPast, nThreads int32) error {
 	ptr := unsafe.Pointer(unsafe.SliceData(tokens))
 	n := int32(len(tokens))
 	var result ffi.Arg
-	decodeFunc.Call(unsafe.Pointer(&result), unsafe.Pointer(&ctx), unsafe.Pointer(&ptr), unsafe.Pointer(&n), unsafe.Pointer(&nPast), unsafe.Pointer(&nThreads))
+	call(decodeFunc, unsafe.Pointer(&result), unsafe.Pointer(&ctx), unsafe.Pointer(&ptr), unsafe.Pointer(&n), unsafe.Pointer(&nPast), unsafe.Pointer(&nThreads))
 	return lowLevelResult("whisper_decode", result)
 }
 
@@ -160,7 +160,7 @@ func DecodeWithState(ctx Context, state State, tokens []Token, nPast, nThreads i
 	ptr := unsafe.Pointer(unsafe.SliceData(tokens))
 	n := int32(len(tokens))
 	var result ffi.Arg
-	decodeWithStateFunc.Call(unsafe.Pointer(&result), unsafe.Pointer(&ctx), unsafe.Pointer(&state), unsafe.Pointer(&ptr), unsafe.Pointer(&n), unsafe.Pointer(&nPast), unsafe.Pointer(&nThreads))
+	call(decodeWithStateFunc, unsafe.Pointer(&result), unsafe.Pointer(&ctx), unsafe.Pointer(&state), unsafe.Pointer(&ptr), unsafe.Pointer(&n), unsafe.Pointer(&nPast), unsafe.Pointer(&nThreads))
 	return lowLevelResult("whisper_decode_with_state", result)
 }
 

@@ -38,6 +38,9 @@ var namespaceLoader = sync.OnceValues(func() (func(string) (ffi.Lib, error), err
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
 
+		// Library constructors run on this thread too.
+		initThread()
+
 		handle := dlmopen(id, filename, purego.RTLD_NOW|purego.RTLD_LOCAL)
 		if handle == 0 {
 			return ffi.Lib{}, fmt.Errorf("dlmopen %s: %s", filename, dlerror())
@@ -52,6 +55,16 @@ var namespaceLoader = sync.OnceValues(func() (func(string) (ffi.Lib, error), err
 	if err != nil {
 		return nil, err
 	}
+
+	// Before 2.42, glibc leaves the ctype tables of a dlmopen'd libc unset on
+	// threads that libc did not create (glibc bug 32483), and the first
+	// isspace or printf %f there crashes. Selecting the global locale sets them.
+	uselocale, err := purego.Dlsym(anchor.Addr, "uselocale")
+	if err != nil {
+		return nil, err
+	}
+	const lcGlobalLocale = ^uintptr(0)
+	initThread = func() { purego.SyscallN(uselocale, lcGlobalLocale) }
 
 	const rtldDILMID = 1
 	var id int
